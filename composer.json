@@ -1,0 +1,48 @@
+{
+    "name": "veiled-official/veiled-php",
+    "description": "Official PHP 8.2+ Bot API v10 & Gateway v10 SDK for Veiled with zero external runtime dependencies and a DiscordPHP compatibility helper.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "veiled",
+        "bot",
+        "sdk",
+        "discord",
+        "discordphp",
+        "gateway",
+        "websocket",
+        "ed25519"
+    ],
+    "homepage": "https://veiled.lol",
+    "authors": [
+        {
+            "name": "Veiled Team",
+            "homepage": "https://github.com/veiled-official"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "ext-json": "*",
+        "ext-sodium": "*",
+        "ext-zlib": "*"
+    },
+    "suggest": {
+        "ext-curl": "Recommended for optimal HTTP transport performance (falls back to PHP streams when unavailable)"
+    },
+    "autoload": {
+        "psr-4": {
+            "Veiled\\": "src/",
+            "Veiled\\Compat\\": "compat/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Veiled\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": "php -l src/RestException.php && php -l src/RestClient.php && php -l src/GatewayClient.php && php -l src/InteractionVerifier.php && php -l compat/DiscordPhpCompat.php && php -l examples/reference-bot/bot.php && php -l tests/ConformanceTest.php",
+        "test": "php tests/ConformanceTest.php"
+    },
+    "minimum-stability": "stable"
+}

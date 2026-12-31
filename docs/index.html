@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>veiled-php — PHP 8.2+ SDK for Veiled</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d12; --card: #141822; --fg: #e8ecf4; --muted: #98a2b3; --accent: #7c5cff; --border: #242b3d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.6; }
+    main { max-width: 880px; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+    h1 { font-size: 2.5rem; margin: 0 0 0.5rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 1.15rem; margin-bottom: 2rem; }
+    section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    h2 { margin-top: 0; font-size: 1.25rem; color: #c4b5fd; }
+    pre { background: #090b10; border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; font-size: 0.9rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    ul { padding-left: 1.25rem; }
+    a { color: #a78bfa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>veiled-php</h1>
+    <p class="subtitle">Zero-dependency PHP 8.2+ SDK for Veiled Bot API v10, Gateway v10 (<code>zlib-stream</code>), native libsodium Ed25519 Interactions, and <code>DiscordPHP</code> migration.</p>
+
+    <section>
+      <h2>Install</h2>
+      <pre><code>composer require veiled-official/veiled-php</code></pre>
+    </section>
+
+    <section>
+      <h2>REST v10 + Audit Logs + 429 Backoff</h2>
+      <pre><code>$rest = new \Veiled\RestClient(getenv('VEILED_BOT_TOKEN'));
+$me = $rest->getCurrentUser();
+$rest->createMessage($channelId, ['content' => 'Hello from veiled-php!']);
+$rest->deleteMessage($channelId, $messageId, 'automated moderation');</code></pre>
+    </section>
+
+    <section>
+      <h2>Gateway v10 (zlib-stream)</h2>
+      <pre><code>$gateway = new \Veiled\GatewayClient(
+    getenv('VEILED_BOT_TOKEN'),
+    \Veiled\GatewayClient::INTENT_GUILDS | \Veiled\GatewayClient::INTENT_GUILD_MESSAGES
+);
+$gateway->onDispatch(fn(string $event, array $data) => printf("dispatch: %s\n", $event));
+$gateway->connect();
+$gateway->run();</code></pre>
+    </section>
+
+    <section>
+      <h2>Native Ed25519 Interaction Verification</h2>
+      <pre><code>$ok = \Veiled\InteractionVerifier::verifyRequest(
+    getenv('VEILED_PUBLIC_KEY'),
+    getallheaders(),
+    file_get_contents('php://input')
+);</code></pre>
+    </section>
+
+    <section>
+      <h2>Zero-Code-Change DiscordPHP Compatibility</h2>
+      <pre><code>use Veiled\Compat\DiscordPhpCompat;
+
+$url = DiscordPhpCompat::rewriteUrl('https://discord.com/api/v10/users/@me');
+$options = DiscordPhpCompat::discordPhpOptions(getenv('VEILED_BOT_TOKEN'));</code></pre>
+    </section>
+
+    <section>
+      <h2>Links</h2>
+      <ul>
+        <li><a href="https://github.com/veiled-official/veiled-php">GitHub Repository</a></li>
+        <li><a href="https://packagist.org/packages/veiled-official/veiled-php">Packagist</a></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
