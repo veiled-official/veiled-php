@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate release tag
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          if not re.fullmatch(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", os.environ["GITHUB_REF_NAME"]):
+              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH")
+          PY
       - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
