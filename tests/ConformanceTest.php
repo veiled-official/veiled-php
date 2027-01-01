@@ -23,6 +23,7 @@ final class ConformanceTest
         $tests = [
             'testEd25519SignAndVerify',
             'testZlibStreamInflate',
+            'testRestoreSession',
             'testDiscordPhpCompatUrlRewriting',
             'testLiveLoopbackRestV10And429Backoff',
         ];
@@ -101,6 +102,17 @@ final class ConformanceTest
         );
     }
 
+    private function testRestoreSession(): void
+    {
+        $gateway = new GatewayClient('test-token');
+        $gateway->restoreSession('session', 42);
+        try {
+            $gateway->restoreSession('', -1);
+            throw new RuntimeException('Invalid session accepted');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Restore a valid session before connecting', $e->getMessage(), 'session validation');
+        }
+    }
     private function testZlibStreamInflate(): void
     {
         $gw = new GatewayClient('test-token');
