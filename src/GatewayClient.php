@@ -73,6 +73,14 @@ final class GatewayClient
         $this->resetInflater();
     }
 
+    public function restoreSession(string $sessionId, int $sequence): void
+    {
+        if ($this->socket !== null || $sessionId === '' || $sequence < 0) {
+            throw new RuntimeException('Restore a valid session before connecting');
+        }
+        $this->sessionId = $sessionId;
+        $this->sequence = $sequence;
+    }
     public function onDispatch(callable $listener): void
     {
         $this->dispatchListeners[] = $listener;
@@ -263,6 +271,13 @@ final class GatewayClient
         $this->disconnect();
     }
 
+    public function closeForResume(): void
+    {
+        if ($this->socket !== null) {
+            $this->sendRawFrame(0x8, pack('n', 4000));
+        }
+        $this->stop();
+    }
     public function disconnect(): void
     {
         if (is_resource($this->socket)) {

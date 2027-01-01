@@ -39,6 +39,14 @@ if ($path === '/health') {
     return;
 }
 
+if (str_contains($path, '99999999999999999999999999999')) {
+    $respond(400, [
+        'code' => 50035,
+        'message' => 'Invalid Form Body: snowflake exceeds uint64 range',
+    ]);
+    return;
+}
+
 if ($path === '/api/v10/ratelimit-test') {
     $stateFile = sys_get_temp_dir() . '/veiled_php_rl_' . getmypid() . '.cnt';
     $hits = file_exists($stateFile) ? (int) file_get_contents($stateFile) : 0;
@@ -76,6 +84,32 @@ if ($method === 'PATCH' && $path === '/api/v10/users/@me') {
 }
 
 if ($method === 'POST' && $path === '/api/v10/channels/200/messages') {
+    $contentType = $headers['content-type'] ?? '';
+    if (str_starts_with(strtolower($contentType), 'multipart/form-data')) {
+        $payload = isset($_POST['payload_json']) && is_string($_POST['payload_json'])
+            ? json_decode($_POST['payload_json'], true)
+            : [];
+        $attachments = [];
+        if (isset($_FILES['files']['name']) && is_array($_FILES['files']['name'])) {
+            foreach ($_FILES['files']['name'] as $idx => $name) {
+                $tmp = $_FILES['files']['tmp_name'][$idx] ?? '';
+                $attachments[] = [
+                    'filename' => (string) $name,
+                    'content_type' => (string) ($_FILES['files']['type'][$idx] ?? ''),
+                    'content_echo' => ($tmp !== '' && is_file($tmp)) ? (file_get_contents($tmp) ?: '') : '',
+                ];
+            }
+        }
+        $respond(200, [
+            'id' => '301',
+            'channel_id' => '200',
+            'content' => is_array($payload) ? ($payload['content'] ?? '') : '',
+            'content_type_echo' => $contentType,
+            'attachments' => $attachments,
+        ]);
+        return;
+    }
+
     $respond(200, [
         'id' => '300',
         'channel_id' => '200',

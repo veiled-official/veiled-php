@@ -12,6 +12,7 @@ use Veiled\Compat\DiscordPhpCompat;
 use Veiled\GatewayClient;
 use Veiled\InteractionVerifier;
 use Veiled\RestClient;
+use Veiled\RestException;
 
 final class ConformanceTest
 {
@@ -23,8 +24,10 @@ final class ConformanceTest
         $tests = [
             'testEd25519SignAndVerify',
             'testZlibStreamInflate',
+            'testRestoreSession',
             'testDiscordPhpCompatUrlRewriting',
             'testLiveLoopbackRestV10And429Backoff',
+            'testLiveLoopbackGatewayHandshakeAndHeartbeat',
         ];
 
         foreach ($tests as $test) {
@@ -101,6 +104,17 @@ final class ConformanceTest
         );
     }
 
+    private function testRestoreSession(): void
+    {
+        $gateway = new GatewayClient('test-token');
+        $gateway->restoreSession('session', 42);
+        try {
+            $gateway->restoreSession('', -1);
+            throw new RuntimeException('Invalid session accepted');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Restore a valid session before connecting', $e->getMessage(), 'session validation');
+        }
+    }
     private function testZlibStreamInflate(): void
     {
         $gw = new GatewayClient('test-token');
@@ -202,6 +216,25 @@ final class ConformanceTest
 
             $msg = $client->createMessage('200', ['content' => 'hello']);
             $this->assertSame('300', $msg['id'], 'POST message');
+            $uploaded = $client->createMessage(
+                '200',
+                ['content' => 'hello attachment'],
+                [[
+                    'name' => '',
+                    'filename' => 'hello.txt',
+                    'content_type' => 'text/plain',
+                    'content' => 'hello veiled php multipart',
+                ]]
+            );
+            $this->assertSame('301', $uploaded['id'] ?? null, 'POST multipart message id');
+            $this->assertSame('hello attachment', $uploaded['content'] ?? null, 'POST multipart payload_json content');
+            $this->assertTrue(
+                str_starts_with(strtolower((string) ($uploaded['content_type_echo'] ?? '')), 'multipart/form-data; boundary='),
+                'POST multipart Content-Type boundary'
+            );
+            $this->assertSame('hello.txt', $uploaded['attachments'][0]['filename'] ?? null, 'POST multipart filename');
+            $this->assertSame('hello veiled php multipart', $uploaded['attachments'][0]['content_echo'] ?? null, 'POST multipart file bytes');
+
             $edited = $client->editMessage('200', '300', ['content' => 'edited']);
             $this->assertSame('edited', $edited['content'], 'PATCH message');
             $delResp = $client->request('DELETE', '/channels/200/messages/300', null, [], 'spam & abuse / test');
@@ -281,6 +314,86 @@ final class ConformanceTest
             $this->assertSame(2, $rl['attempts'] ?? 0, 'Server must receive 2 attempts');
             $this->assertSame(1, count($sleepLog), 'Client must sleep once on 429');
             $this->assertSame(0.05, $sleepLog[0], 'Client must honor 0.05s Retry-After');
+
+            $caught400 = false;
+            try {
+                $client->getChannel('99999999999999999999999999999');
+            } catch (RestException $e) {
+                $caught400 = true;
+                $this->assertSame(400, $e->statusCode, 'HTTP 400 statusCode on RestException');
+                $this->assertSame(400, $e->getCode(), 'HTTP 400 exception code');
+                $this->assertSame(50035, $e->responseBody['code'] ?? null, 'Discord/Veiled 50035 error code');
+                $this->assertTrue(
+                    str_contains(strtolower($e->getMessage()), 'snowflake'),
+                    'Normalized RestException message must include API error message'
+                );
+            }
+            $this->assertTrue($caught400, 'Oversized snowflake must throw RestException(400/50035)');
+        } finally {
+            foreach ($pipes as $pipe) {
+                if (is_resource($pipe)) {
+                    fclose($pipe);
+                }
+            }
+            proc_terminate($proc);
+            proc_close($proc);
+        }
+    }
+
+    private function testLiveLoopbackGatewayHandshakeAndHeartbeat(): void
+    {
+        $script = __DIR__ . '/mock_gateway_server.php';
+        $cmd = [PHP_BINARY, $script];
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+        $proc = proc_open($cmd, $descriptors, $pipes);
+        $this->assertTrue(is_resource($proc), 'Failed to start local mock_gateway_server.php');
+
+        try {
+            $portLine = fgets($pipes[1], 1024);
+            $this->assertTrue(
+                is_string($portLine) && str_starts_with($portLine, 'PORT:'),
+                'Mock gateway server must report bound port'
+            );
+            $port = (int) trim(substr($portLine, 5));
+
+            $gw = new GatewayClient(
+                token: 'gw-php-test-token',
+                intents: GatewayClient::INTENT_GUILDS | GatewayClient::INTENT_GUILD_MESSAGES,
+                gatewayUrl: "ws://127.0.0.1:{$port}/?v=10&encoding=json&compress=zlib-stream"
+            );
+
+            $dispatched = [];
+            $gw->onDispatch(static function (string $event, array $data) use (&$dispatched, $gw): void {
+                $dispatched[] = [$event, $data];
+                if ($event === 'READY') {
+                    $gw->sendHeartbeat();
+                }
+            });
+
+            $gw->connect(null, 5);
+            $gw->run();
+            $gw->disconnect();
+
+            $resultLine = fgets($pipes[1], 65536);
+            $this->assertTrue(
+                is_string($resultLine) && str_starts_with($resultLine, 'RESULT:'),
+                'Mock gateway server must emit RESULT summary'
+            );
+            $summary = json_decode(trim(substr($resultLine, 7)), true, 512, JSON_THROW_ON_ERROR);
+
+            $this->assertSame(1, count($dispatched), 'Gateway must dispatch READY event');
+            $this->assertSame('READY', $dispatched[0][0], 'First dispatched event must be READY');
+            $this->assertSame('sess-php-live-1', $dispatched[0][1]['session_id'] ?? null, 'READY session_id');
+
+            $ops = array_map(static fn (array $p): int => (int) ($p['op'] ?? -1), $summary['received'] ?? []);
+            $this->assertSame([2, 1], $ops, 'Server must receive IDENTIFY (op 2) then HEARTBEAT (op 1)');
+            $this->assertSame('gw-php-test-token', $summary['received'][0]['d']['token'] ?? null, 'IDENTIFY token');
+            $this->assertSame(1, $summary['received'][1]['d'] ?? null, 'HEARTBEAT must echo last sequence 1');
+            $this->assertSame(0x8, $summary['close_opcode'] ?? null, 'Gateway must reply with WebSocket close frame');
         } finally {
             foreach ($pipes as $pipe) {
                 if (is_resource($pipe)) {

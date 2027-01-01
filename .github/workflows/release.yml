@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate release tag
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          if not re.fullmatch(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", os.environ["GITHUB_REF_NAME"]):
+              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH")
+          PY
       - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
@@ -23,9 +31,14 @@ jobs:
           find src compat examples tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/ConformanceTest.php
       - name: Package source archive
-        run: tar -czf "veiled-php-${GITHUB_REF_NAME}.tar.gz" --exclude=.git .
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="veiled-php-${GITHUB_REF_NAME}/" -o "dist/veiled-php-${GITHUB_REF_NAME}.tar.gz" HEAD
+          (cd dist && sha256sum veiled-php-*.tar.gz > SHA256SUMS.txt)
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: veiled-php-*.tar.gz
+          files: |
+            dist/veiled-php-*.tar.gz
+            dist/SHA256SUMS.txt
           generate_release_notes: true
