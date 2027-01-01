@@ -22,7 +22,10 @@ jobs:
         run: |
           find src compat examples tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/ConformanceTest.php
+      - name: Package source archive
+        run: tar -czf "veiled-php-${GITHUB_REF_NAME}.tar.gz" --exclude=.git .
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          files: veiled-php-*.tar.gz
           generate_release_notes: true
