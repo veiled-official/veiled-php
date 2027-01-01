@@ -16,9 +16,15 @@ Official PHP 8.2+ Bot API v10 & Gateway v10 SDK for [Veiled](https://veiled.lol)
 
 ## Installation
 
+Until the Packagist release is published, install from the repository checkout or the matching GitHub Release archive.
+
 ```bash
-composer require veiled-official/veiled-php
+git clone https://github.com/veiled-official/veiled-php.git
+cd veiled-php
+composer dump-autoload
 ```
+
+After Packagist publication, the equivalent dependency is `composer require veiled-official/veiled-php`.
 
 ## Quick Start
 
