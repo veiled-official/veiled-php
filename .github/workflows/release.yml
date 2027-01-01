@@ -23,7 +23,15 @@ jobs:
           find src compat examples tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/ConformanceTest.php
       - name: Package source archive
-        run: tar -czf "veiled-php-${GITHUB_REF_NAME}.tar.gz" --exclude=.git .
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="veiled-php-${GITHUB_REF_NAME}.tar.gz"
+          prefix="veiled-php-${GITHUB_REF_NAME}/"
+          git archive --format=tar.gz --prefix="$prefix" HEAD > "$archive"
+          test -s "$archive"
+          tar -tzf "$archive" | grep -Fx "${prefix}composer.json" >/dev/null
+          ! tar -tzf "$archive" | grep -F "$archive" >/dev/null
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
